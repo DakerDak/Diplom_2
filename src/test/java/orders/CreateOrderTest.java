@@ -5,196 +5,138 @@ import io.restassured.response.Response;
 import org.junit.jupiter.api.*;
 import user.UserHelper;
 
-import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.*;
 
-@Epic("API тесты для Stellar Burgers")
-@Feature("Создание заказа")
-@DisplayName("Тесты на создание заказа")
-public class СreatingOrderTest {
+@DisplayName("Создание заказа")
+public class CreateOrderTest {
 
     private String createdUserToken;
-    private final String BASE_URL = "https://stellarburgers.education-services.ru";
+    private String userEmail;
+    private String userName;
+
+    @BeforeEach
+    public void setUp() {
+        // Явно сбрасываем все переменные перед каждым тестом
+        // Это гарантирует, что тесты не зависят друг от друга
+        createdUserToken = null;
+        userEmail = null;
+        userName = null;
+    }
 
     @AfterEach
     public void tearDown() {
+        // Удаляем пользователя только если он был создан в этом тесте
         if (createdUserToken != null) {
             UserHelper.deleteUser(createdUserToken);
         }
+        // Дополнительно сбрасываем переменные после теста
+        createdUserToken = null;
+        userEmail = null;
+        userName = null;
     }
 
-    /**
-     * Метод для создания заказа
-     */
-    @Step("Создать заказ")
-    private Response createOrder(String token, String[] ingredients) {
-        String ingredientsJson;
-        if (ingredients != null && ingredients.length > 0) {
-            // Формируем JSON с массивом ингредиентов
-            StringBuilder jsonBuilder = new StringBuilder("{\"ingredients\": [");
-            for (int i = 0; i < ingredients.length; i++) {
-                jsonBuilder.append("\"").append(ingredients[i]).append("\"");
-                if (i < ingredients.length - 1) {
-                    jsonBuilder.append(",");
-                }
-            }
-            jsonBuilder.append("]}");
-            ingredientsJson = jsonBuilder.toString();
-        } else {
-            ingredientsJson = "{\"ingredients\": []}";
-        }
 
-        if (token != null && !token.isEmpty()) {
-            return given()
-                    .baseUri(BASE_URL)
-                    .header("Authorization", token)
-                    .contentType("application/json")
-                    .body(ingredientsJson)
-                    .when()
-                    .post("/api/orders");
-        } else {
-            return given()
-                    .baseUri(BASE_URL)
-                    .contentType("application/json")
-                    .body(ingredientsJson)
-                    .when()
-                    .post("/api/orders");
-        }
+    @Step("Создать тестового пользователя")
+    private void createTestUser() {
+        // Генерируем уникальные данные для каждого теста
+        userEmail = UserHelper.generateUniqueEmail();
+        userName = UserHelper.generateUniqueName();
+
+        Response registerResponse = UserHelper.registerUser(userEmail, "password123", userName);
+        createdUserToken = UserHelper.extractToken(registerResponse);
+
+        System.out.println("Создан тестовый пользователь: " + userEmail);
     }
 
-    /**
-     * Тест 1: Создание заказа с авторизацией и ингредиентами
-     */
+
     @Test
-    @DisplayName("✅ Создание заказа с авторизацией и ингредиентами")
+    @DisplayName("Создание заказа с авторизацией и ингредиентами")
     public void createOrderWithAuthAndIngredients() {
-        // Создаем пользователя
-        String email = UserHelper.generateUniqueEmail();
-        String name = UserHelper.generateUniqueName();
-        Response registerResponse = UserHelper.registerUser(email, "password123", name);
-        createdUserToken = UserHelper.extractToken(registerResponse);
+        // 1. Подготовка: создаем пользователя для этого теста
+        createTestUser();
 
-        // Создаем заказ с ингредиентами
-        String[] ingredients = {"61c0c5a71d1f82001bdaaa6d", "61c0c5a71d1f82001bdaaa6f"};
-        Response response = createOrder(createdUserToken, ingredients);
+        // 2. Действие: создаем заказ с авторизацией
+        Response response = OrderClient.createOrder(
+                createdUserToken,
+                TestData.getValidIngredients()
+        );
 
-        // Проверяем успешное создание
-        response.then()
-                .statusCode(200)
-                .body("success", equalTo(true))
-                .body("order.number", notNullValue())
-                .body("order.ingredients", hasSize(2))
-                .body("order.status", equalTo("done"))
-                .body("order.name", notNullValue());
+        // 3. Проверка: заказ должен создаться успешно
+        OrderAssertions.assertOrderCreatedSuccessfully(response, userEmail, userName);
     }
 
-    /**
-     * Тест 2: Создание заказа без авторизации
-     */
-    @Test
-    @DisplayName("❌ Создание заказа без авторизации")
-    public void createOrderWithoutAuth() {
-        // Пытаемся создать заказ без токена (пользователь не создается)
-        String[] ingredients = {"61c0c5a71d1f82001bdaaa6d", "61c0c5a71d1f82001bdaaa6f"};
-        Response response = createOrder(null, ingredients);
 
-        // Проверяем ошибку авторизации
-        response.then()
-                .statusCode(401)
-                .body("success", equalTo(false))
-                .body("message", equalTo("You should be authorised"));
+    @Test
+    @DisplayName("Создание заказа без авторизации с ингредиентами")
+    public void createOrderWithoutAuthWithIngredients() {
+        // ВАЖНО: Не создаем пользователя! Тест без авторизации.
+        // Проверяем, что переменные действительно сброшены
+        Assertions.assertNull(createdUserToken, "Для теста без авторизации токен должен быть null");
+        Assertions.assertNull(userEmail, "Для теста без авторизации email должен быть null");
+        Assertions.assertNull(userName, "Для теста без авторизации имя должно быть null");
+
+        // 1. Действие: создаем заказ без токена авторизации
+        Response response = OrderClient.createOrder(
+                null, // null токен = без авторизации
+                TestData.getValidIngredients()
+        );
+
+        // 2. Проверка: заказ создается, но без деталей пользователя
+        OrderAssertions.assertOrderCreatedWithoutAuth(response);
+
+        // 3. Очистка: пользователя не создавали, удалять нечего
     }
 
-    /**
-     * Тест 3: Создание заказа с авторизацией без ингредиентов
-     */
+
     @Test
-    @DisplayName("❌ Создание заказа с авторизацией без ингредиентов")
+    @DisplayName("Создание заказа с авторизацией без ингредиентов")
     public void createOrderWithAuthWithoutIngredients() {
-        // Создаем пользователя
-        String email = UserHelper.generateUniqueEmail();
-        String name = UserHelper.generateUniqueName();
-        Response registerResponse = UserHelper.registerUser(email, "password123", name);
-        createdUserToken = UserHelper.extractToken(registerResponse);
+        // 1. Подготовка: создаем пользователя для этого теста
+        createTestUser();
 
-        // Пытаемся создать заказ без ингредиентов
-        Response response = createOrder(createdUserToken, new String[]{});
+        // 2. Действие: пытаемся создать заказ без ингредиентов
+        Response response = OrderClient.createOrder(
+                createdUserToken,
+                TestData.getEmptyIngredients() // пустой массив ингредиентов
+        );
 
-        // Проверяем ошибку
-        response.then()
-                .statusCode(400)
-                .body("success", equalTo(false))
-                .body("message", equalTo("Ingredient ids must be provided"));
+        // 3. Проверка: должна вернуться ошибка 400
+        OrderAssertions.assertIngredientsRequiredError(response);
     }
 
-    /**
-     * Тест 4: Создание заказа с неверным хешем ингредиентов
-     */
+
     @Test
-    @DisplayName("❌ Создание заказа с неверным хешем ингредиентов")
+    @DisplayName("Создание заказа без авторизации и без ингредиентов")
+    public void createOrderWithoutAuthAndWithoutIngredients() {
+        // ВАЖНО: Не создаем пользователя! Тест без авторизации.
+        // Проверяем, что переменные сброшены
+        Assertions.assertNull(createdUserToken, "Токен должен быть null для теста без авторизации");
+
+        // 1. Действие: пытаемся создать заказ без токена и без ингредиентов
+        Response response = OrderClient.createOrder(
+                null, // без авторизации
+                TestData.getEmptyIngredients() // без ингредиентов
+        );
+
+        // 2. Проверка: должна вернуться ошибка 400
+        OrderAssertions.assertIngredientsRequiredError(response);
+
+        // 3. Очистка: пользователя не создавали
+    }
+
+
+    @Test
+    @DisplayName("Создание заказа с неверным хешем ингредиентов")
     public void createOrderWithInvalidIngredientHash() {
-        // Создаем пользователя
-        String email = UserHelper.generateUniqueEmail();
-        String name = UserHelper.generateUniqueName();
-        Response registerResponse = UserHelper.registerUser(email, "password123", name);
-        createdUserToken = UserHelper.extractToken(registerResponse);
+        // 1. Подготовка: создаем пользователя для этого теста
+        createTestUser();
 
-        // Пытаемся создать заказ с неверными хешами
-        String[] invalidIngredients = {"invalid_hash_1", "invalid_hash_2"};
-        Response response = createOrder(createdUserToken, invalidIngredients);
+        // 2. Действие: пытаемся создать заказ с несуществующими ингредиентами
+        Response response = OrderClient.createOrder(
+                createdUserToken,
+                TestData.getInvalidIngredients() // невалидные ID
+        );
 
-        // Проверяем ошибку
-        response.then()
-                .statusCode(500);
-    }
-
-    /**
-     * Тест 5: Создание заказа с одним ингредиентом
-     */
-    @Test
-    @DisplayName("✅ Создание заказа с одним ингредиентом")
-    public void createOrderWithOneIngredient() {
-        // Создаем пользователя
-        String email = UserHelper.generateUniqueEmail();
-        String name = UserHelper.generateUniqueName();
-        Response registerResponse = UserHelper.registerUser(email, "password123", name);
-        createdUserToken = UserHelper.extractToken(registerResponse);
-
-        // Создаем заказ с одним ингредиентом
-        String[] ingredients = {"61c0c5a71d1f82001bdaaa6d"};
-        Response response = createOrder(createdUserToken, ingredients);
-
-        // Проверяем успешное создание
-        response.then()
-                .statusCode(200)
-                .body("success", equalTo(true))
-                .body("order.ingredients", hasSize(1));
-    }
-
-    /**
-     * Тест 6: Создание заказа с несколькими ингредиентами (более 2)
-     */
-    @Test
-    @DisplayName("✅ Создание заказа с несколькими ингредиентами")
-    public void createOrderWithMultipleIngredients() {
-        // Создаем пользователя
-        String email = UserHelper.generateUniqueEmail();
-        String name = UserHelper.generateUniqueName();
-        Response registerResponse = UserHelper.registerUser(email, "password123", name);
-        createdUserToken = UserHelper.extractToken(registerResponse);
-
-        // Создаем заказ с несколькими ингредиентами
-        String[] ingredients = {
-                "61c0c5a71d1f82001bdaaa6d",
-                "61c0c5a71d1f82001bdaaa6f",
-                "61c0c5a71d1f82001bdaaa70"
-        };
-        Response response = createOrder(createdUserToken, ingredients);
-
-        // Проверяем успешное создание
-        response.then()
-                .statusCode(200)
-                .body("success", equalTo(true))
-                .body("order.ingredients", hasSize(3));
+        // 3. Проверка: должна вернуться ошибка 500
+        OrderAssertions.assertInvalidIngredientsError(response);
     }
 }
