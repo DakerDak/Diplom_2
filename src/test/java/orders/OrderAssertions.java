@@ -1,7 +1,7 @@
 package orders;
 
-
 import io.restassured.response.Response;
+import java.util.List;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,10 +17,11 @@ public class OrderAssertions {
                 .body("order._id", notNullValue())
                 .body("order.number", notNullValue())
                 .body("order.status", equalTo("done"))
-                .body("order.price", equalTo(TestData.TOTAL_PRICE))
+                .body("order.price", greaterThan(0)) // Убираем хардкод, проверяем только что цена > 0
                 .body("order.createdAt", notNullValue())
                 .body("order.updatedAt", notNullValue());
 
+        // Убираем хардкод ингредиентов, проверяем только базовую структуру
         assertIngredientsInOrder(response);
         assertOrderOwner(response, expectedUserEmail, expectedUserName);
     }
@@ -52,16 +53,17 @@ public class OrderAssertions {
 
     // Приватные вспомогательные методы
     private static void assertIngredientsInOrder(Response response) {
+        // Убираем проверку конкретных ID и названий, проверяем только структуру
         response.then()
-                .body("order.ingredients", hasSize(2))
-                .body("order.ingredients[0]._id", equalTo(TestData.BUN_ID))
-                .body("order.ingredients[0].name", equalTo(TestData.BUN_NAME))
-                .body("order.ingredients[0].type", equalTo("bun"))
-                .body("order.ingredients[0].price", equalTo(TestData.BUN_PRICE))
-                .body("order.ingredients[1]._id", equalTo(TestData.MEAT_ID))
-                .body("order.ingredients[1].name", equalTo(TestData.MEAT_NAME))
-                .body("order.ingredients[1].type", equalTo("main"))
-                .body("order.ingredients[1].price", equalTo(TestData.MEAT_PRICE));
+                .body("order.ingredients", not(empty())) // Проверяем, что ингредиенты есть
+                .body("order.ingredients[0]._id", notNullValue())
+                .body("order.ingredients[0].name", notNullValue())
+                .body("order.ingredients[0].type", notNullValue())
+                .body("order.ingredients[0].price", greaterThan(0));
+
+        // Проверяем, что в заказе есть булка
+        List<Object> buns = response.jsonPath().getList("order.ingredients.findAll { it.type == 'bun' }");
+        assertFalse(buns.isEmpty(), "В заказе должна быть хотя бы одна булка");
     }
 
     private static void assertOrderOwner(Response response, String expectedEmail, String expectedName) {

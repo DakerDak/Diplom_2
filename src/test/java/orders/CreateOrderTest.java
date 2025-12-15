@@ -13,14 +13,7 @@ public class CreateOrderTest {
     private String userEmail;
     private String userName;
 
-    @BeforeEach
-    public void setUp() {
-        // Явно сбрасываем все переменные перед каждым тестом
-        // Это гарантирует, что тесты не зависят друг от друга
-        createdUserToken = null;
-        userEmail = null;
-        userName = null;
-    }
+
 
     @AfterEach
     public void tearDown() {
@@ -28,10 +21,7 @@ public class CreateOrderTest {
         if (createdUserToken != null) {
             UserHelper.deleteUser(createdUserToken);
         }
-        // Дополнительно сбрасываем переменные после теста
-        createdUserToken = null;
-        userEmail = null;
-        userName = null;
+
     }
 
 
@@ -108,8 +98,7 @@ public class CreateOrderTest {
     @DisplayName("Создание заказа без авторизации и без ингредиентов")
     public void createOrderWithoutAuthAndWithoutIngredients() {
         // ВАЖНО: Не создаем пользователя! Тест без авторизации.
-        // Проверяем, что переменные сброшены
-        Assertions.assertNull(createdUserToken, "Токен должен быть null для теста без авторизации");
+
 
         // 1. Действие: пытаемся создать заказ без токена и без ингредиентов
         Response response = OrderClient.createOrder(

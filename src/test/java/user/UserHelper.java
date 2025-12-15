@@ -4,6 +4,7 @@ import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import io.qameta.allure.Step;
+import orders.RegisterRequest;
 
 import static io.restassured.RestAssured.given;
 
@@ -16,21 +17,18 @@ public class UserHelper {
     }
 
 
-    @Step("Регистрация пользователя с email: {email}, name: {name}")
+    @Step("Регистрация пользователя")
     public static Response registerUser(String email, String password, String name) {
-        String requestBody = String.format(
-                "{\"email\": \"%s\", \"password\": \"%s\", \"name\": \"%s\"}",
-                email, password, name
-        );
+        RegisterRequest registerRequest = new RegisterRequest(email, password, name);
 
         return given()
                 .contentType(ContentType.JSON)
-                .body(requestBody)
+                .body(registerRequest)
                 .when()
                 .post("/api/auth/register");
     }
 
-    @Step("Авторизация пользователя с email: {email}")
+    @Step("Авторизация пользователя")
     public static Response loginUser(String email, String password) {
         String requestBody = String.format(
                 "{\"email\": \"%s\", \"password\": \"%s\"}",

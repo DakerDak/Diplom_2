@@ -11,7 +11,7 @@ import static org.hamcrest.Matchers.*;
 public class LoginUserTest {
 
     private String createdUserToken;
-    private final String PASSWORD = "1234567";
+    private static final String PASSWORD = "1234567";
 
     @AfterEach
     public void cleanupAfterTest() {
